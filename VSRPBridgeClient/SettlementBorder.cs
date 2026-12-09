@@ -7,11 +7,16 @@ using Vintagestory.API.MathTools;
 
 namespace VSRPBridgeClient;
 
-/// <summary>Server to client: draw this settlement's border. Corners in order, absolute block coordinates.</summary>
+/// <summary>
+/// Server to client: draw this settlement's border, replacing any shown. Corners in order, absolute block
+/// coordinates. Open while a border is still being walked: the last corner isn't joined back to the first.
+/// </summary>
 [ProtoContract(ImplicitFields = ImplicitFields.AllPublic)]
 public class ShowSettlementBorderPacket
 {
     public string Name = "";
+    // Open rather than Closed: protobuf-net leaves a false out, so a field that defaults to true would read wrong
+    public bool Open;
     public double[] Xs = Array.Empty<double>();
     public double[] Zs = Array.Empty<double>();
 }
@@ -55,13 +60,13 @@ public class SettlementBorderRenderer : IRenderer
     {
         Hide();
         int n = Math.Min(p.Xs.Length, p.Zs.Length);
-        if (n < 2) return;
+        if (n < 1) return;
 
         originX = p.Xs[0];
         originZ = p.Zs[0];
         int levels = (BandBelow + BandAbove) / LineSpacing + 1;
-        // A polygon of 2 points is a single line, there is no closing edge to draw back
-        int edges = n == 2 ? 1 : n;
+        // An open path, or one of 1 or 2 points, has no closing edge back to the first corner
+        int edges = p.Open || n <= 2 ? n - 1 : n;
         int lines = edges * levels + n;
 
         var mesh = new MeshData();
