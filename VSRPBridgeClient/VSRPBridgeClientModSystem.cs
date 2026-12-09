@@ -29,6 +29,7 @@ public class VSRPBridgeClientModSystem : ModSystem
     private CharselModelRefresh? charselModelRefresh;
     private bool charselPending;
     private GuiDialogBaby? babyDialog;
+    private SettlementBorderRenderer? borderRenderer;
 
     /// <summary>Server side: a player confirmed the baby dialog.</summary>
     public event Action<IServerPlayer, BabyChoicePacket>? BabyChoiceReceived;
@@ -47,7 +48,9 @@ public class VSRPBridgeClientModSystem : ModSystem
             .RegisterMessageType<BabyChoicePacket>()
             .RegisterMessageType<RequestBabyDialogPacket>()
             .RegisterMessageType<CheckBabyNamePacket>()
-            .RegisterMessageType<BabyNameResultPacket>();
+            .RegisterMessageType<BabyNameResultPacket>()
+            .RegisterMessageType<ShowSettlementBorderPacket>()
+            .RegisterMessageType<HideSettlementBorderPacket>();
     }
 
     public override void StartServerSide(ICoreServerAPI api)
@@ -71,7 +74,11 @@ public class VSRPBridgeClientModSystem : ModSystem
             .SetMessageHandler<BabyNameResultPacket>(p =>
             {
                 if (babyDialog?.OffspringId == p.OffspringId) babyDialog.OnNameResult(p);
-            });
+            })
+            .SetMessageHandler<ShowSettlementBorderPacket>(p => borderRenderer?.Show(p))
+            .SetMessageHandler<HideSettlementBorderPacket>(_ => borderRenderer?.Hide());
+        borderRenderer = new SettlementBorderRenderer(api);
+        api.Event.LeaveWorld += () => borderRenderer?.Hide();
 
         api.ChatCommands.Create("baby")
             .WithDescription(Lang.Get("vsrpbridgeclient:baby-command"))
@@ -95,6 +102,7 @@ public class VSRPBridgeClientModSystem : ModSystem
 
     public override void Dispose()
     {
+        borderRenderer?.Dispose();
         charselModelRefresh?.Dispose();
         woundTraits?.Dispose();
         harmony?.UnpatchAll(Mod.Info.ModID);
@@ -117,6 +125,18 @@ public class VSRPBridgeClientModSystem : ModSystem
     public void SendBabyNameResult(IServerPlayer player, BabyNameResultPacket packet)
     {
         sapi?.Network.GetChannel(ChannelName).SendPacket(packet, player);
+    }
+
+    /// <summary>Draws a settlement's border for the player until hidden, see SettlementBorderRenderer.</summary>
+    public void ShowSettlementBorder(IServerPlayer player, ShowSettlementBorderPacket packet)
+    {
+        sapi?.Network.GetChannel(ChannelName).SendPacket(packet, player);
+    }
+
+    /// <summary>Stops drawing the settlement border shown to the player.</summary>
+    public void HideSettlementBorder(IServerPlayer player)
+    {
+        sapi?.Network.GetChannel(ChannelName).SendPacket(new HideSettlementBorderPacket(), player);
     }
 
     private void OnOpenBabyDialog(OpenBabyDialogPacket p)
